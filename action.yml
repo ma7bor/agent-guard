@@ -1,0 +1,10 @@
+name: agent-guard
+description: Fail the build if AI agent config files contain injected, hidden or self-spreading instructions.
+branding: { icon: shield, color: red }
+inputs:
+  path: { description: Folder to scan, default: . }
+runs:
+  using: composite
+  steps:
+    - run: node "$GITHUB_ACTION_PATH/cli.js" "${{ inputs.path }}"
+      shell: bash
