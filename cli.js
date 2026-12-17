@@ -187,6 +187,7 @@ if (require.main === module) {
       // Escape invisible characters so the report shows them instead of hiding them again.
       const shown = f.text.replace(/[^\x20-\x7E\u00A0-\u024F\u0600-\u06FF]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
       console.log(`${f.severity.toUpperCase().padEnd(6)} ${f.file}:${f.line}  [${f.id}] ${f.why}${shown ? `\n       ${shown}` : ''}`);
+      if (f.id === 'hidden-unicode') console.log(`       revealed: ${expand(f.text).trim()}`);
     }
     console.log(`\nagent-guard: ${findings.length} finding(s), ${high} high.`);
   }
