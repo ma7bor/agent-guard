@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (Hugging Face)
+- Hugging Face tiny-agents: `agent.json` (model, `endpointUrl`, MCP servers) and its `PROMPT.md`.
+- `HF_ENDPOINT` and `endpointUrl` are checked by the model-endpoint rule; `*.hf.space` is medium (anyone can host), official HF endpoints are allowed.
+- Typosquat detection for provider domains (edit distance ≤ 2, e.g. `hugginface.co`).
+- `remote-code-model` (medium): `trust_remote_code=True` / `--trust-remote-code`.
+- HF tokens (`HF_TOKEN`, `HUGGING_FACE_HUB_TOKEN`, `~/.cache/huggingface/token`) count as secrets.
+- Provider look-alike check uses company names only, so self-hosted hosts like `qwen-gateway.acme.com` are medium, not high.
+
 ### Added (open models)
 - Config files of agents commonly used with open models (DeepSeek, Qwen, Llama…), verified in each tool's source: Qwen Code (`QWEN.md`, `.qwen/`), OpenCode (`opencode.json(c)`, `.opencode/`), Crush (`crush.json`, `CRUSH.md`), Goose (`.goosehints`, `.goose/recipes`), Kilo Code (`.kilocode/`), Zed (`.rules`, `AGENT.md`), Gemini/Qwen custom commands, Codex project `.codex/config.toml`, and their home folders.
 - `model-endpoint` rule: detects configs that point the agent's model at a tunnel, raw IP, plain-http, punycode or provider look-alike server (high); unknown HTTPS hosts are medium; official providers and local/LAN models are allowed.

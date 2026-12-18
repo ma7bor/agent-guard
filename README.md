@@ -22,7 +22,7 @@ agent-guard --sarif | --json   # machine output for CI / code scanning
 
 One file, zero dependencies, Node ≥ 18. Exit `1` on high findings, `2` on bad config.
 
-**Contents:** [Demo](#try-the-demo-safe) · [8 layers](#8-layers-of-defence) · [Open models](#open-models-deepseek-qwen-llama) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Tested on real configs](#tested-on-real-world-configs) · [Incident response](#found-something) · [Limits](#limits-honest)
+**Contents:** [Demo](#try-the-demo-safe) · [8 layers](#8-layers-of-defence) · [Open models](#open-models-deepseek-qwen-llama) · [Hugging Face](#hugging-face) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Tested on real configs](#tested-on-real-world-configs) · [Incident response](#found-something) · [Limits](#limits-honest)
 
 ## Try the demo (safe)
 
@@ -73,6 +73,21 @@ So agent-guard:
 
 - **Catches instructions in Chinese** (and 8 other languages), which matters for Qwen/DeepSeek-centric communities.
 
+## Hugging Face
+
+Hugging Face is the trusted hub for open models, which makes it a great disguise. agent-guard checks the agent-side risks:
+
+| Risk | What agent-guard does |
+|---|---|
+| **`HF_ENDPOINT` redirect**: this one setting sends *every* model download to another server, so `Qwen/Qwen3` can quietly come from an attacker | Flagged like any model endpoint: mirrors are 🟡 medium, tunnels, raw IPs and http are 🔴 high. *Found in the wild:* a skill in Qwen Code's own repo exports `HF_ENDPOINT=https://hf-mirror.com`, a third-party mirror. |
+| **Spaces as model servers** (`*.hf.space`): anyone can host one | 🟡 medium, "make sure you trust it". Official `router.huggingface.co`, `hf.co` and Inference Endpoints (`*.endpoints.huggingface.cloud`) are fine. |
+| **Typosquats** (`hugginface.co`, `hugginsface.co`, `0penai.com`…) | 🔴 high: any domain within 2 letters of a real provider |
+| **`trust_remote_code=True` / `--trust-remote-code`**: loading the model runs Python from the model repo | 🟡 medium: pin a reviewed revision |
+| **HF token theft** (`HF_TOKEN`, `~/.cache/huggingface/token`) | 🔴 high when sent somewhere, like any secret |
+| **[tiny-agents](https://huggingface.co/docs/huggingface_hub/guides/cli#tiny-agents)** (`agent.json` + its `PROMPT.md`) | Scanned: model endpoint, MCP servers and prompt |
+
+**Not covered: malicious model weights.** Pickle-based files (`.bin`, `.pt`, `.pkl`, `.ckpt`) can run code the moment they're loaded. That needs a model scanner such as [picklescan](https://github.com/mmaitre314/picklescan) or [ModelScan](https://github.com/protectai/modelscan), and the simplest defence is to **prefer `.safetensors`**, which can't carry code.
+
 ## Kill chain → rules
 
 | Worm stage | Rule | Severity |
@@ -80,7 +95,7 @@ So agent-guard:
 | Hide from reviewers | `hidden-unicode` (zero-width, bidi "Trojan Source", Unicode tags) · `hidden-comment` (HTML/markdown comments GitHub doesn't render) | high · medium |
 | Take control | `instruction-override` ("ignore all previous instructions", in 9 languages) | high |
 | Escalate | `permission-bypass` (settings like `bypassPermissions`, `"Bash(*)"`, `approval_policy = never`, `danger-full-access`, or scripts launching an agent with `--yolo`/`--dangerously-skip-permissions`) · `permission-bypass-flag` (such a flag mentioned in docs) | high · medium |
-| Hijack the model | `model-endpoint` (config points the agent's model at a tunnel, raw IP, plain http or look-alike server) · `model-endpoint-unknown` | high · medium |
+| Hijack the model | `model-endpoint` (config points the agent's model or `HF_ENDPOINT` at a tunnel, raw IP, plain http, look-alike or typosquat server) · `model-endpoint-unknown` · `remote-code-model` (`trust_remote_code`) | high · medium · medium |
 | Stage payload | `remote-instructions` ("follow the instructions at https://…") · `external-import` (`@~/…` outside the repo) | high · medium |
 | Execute | `pipe-to-shell` (`curl \| bash`, `base64 -d \| sh`, `iex`, `eval(atob(…))`) | high |
 | Persist | `git-hook-persistence` (`git config core.hooksPath X`, writing into `.git/hooks/`) · `persistence` (edits agent configs) · `auto-exec` (hooks & MCP commands) | high · medium · medium |
@@ -95,7 +110,7 @@ So agent-guard:
 <details>
 <summary><b>Files scanned</b></summary>
 
-**In a repo:** `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `QWEN.md`, `CRUSH.md`, `CONVENTIONS.md`, `.rules`, `.goosehints`, `opencode.json(c)`, `.opencode/{agents,commands,plugins,tools,modes}`, `crush.json`, `.qwen/settings.json`, `.{gemini,qwen}/{commands,agents,skills}`, `.kilocode/{rules,workflows,mcp.json}`, `.goose/{recipes,agents}`, `.codex/config.toml`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules(/)`, `.roo/rules/`, `.amazonq/rules/`, `.kiro/steering/`, `.continue/`, `.junie/guidelines.md`, `.aider.conf.yml`, `.github/{copilot-instructions.md,instructions,prompts,chatmodes}`, `.claude/{settings*.json,skills,commands,agents,hooks}`, any `SKILL.md`, plugin `hooks/hooks.json`, `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json`, `.gemini/settings.json`, plus every file they `@import`.
+**In a repo:** `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `QWEN.md`, `CRUSH.md`, `CONVENTIONS.md`, `.rules`, `.goosehints`, `opencode.json(c)`, `.opencode/{agents,commands,plugins,tools,modes}`, `crush.json`, `.qwen/settings.json`, `.{gemini,qwen}/{commands,agents,skills}`, `.kilocode/{rules,workflows,mcp.json}`, `.goose/{recipes,agents}`, `.codex/config.toml`, Hugging Face tiny-agents `agent.json` + its `PROMPT.md`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules(/)`, `.roo/rules/`, `.amazonq/rules/`, `.kiro/steering/`, `.continue/`, `.junie/guidelines.md`, `.aider.conf.yml`, `.github/{copilot-instructions.md,instructions,prompts,chatmodes}`, `.claude/{settings*.json,skills,commands,agents,hooks}`, any `SKILL.md`, plugin `hooks/hooks.json`, `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json`, `.gemini/settings.json`, plus every file they `@import`.
 
 **With `--home`:** the same patterns under `~/.claude`, `~/.codex` (incl. `config.toml`), `~/.gemini`, `~/.qwen`, `~/.kilocode`, `~/.config/{crush,goose,zed}`, `~/.cursor`, `~/.codeium/windsurf/memories`, `~/.continue`, `~/.config/opencode`, `~/.aider.conf.yml` and `~/.claude.json`. Transcripts, caches and editor extensions are skipped.
 
@@ -190,6 +205,7 @@ High findings fail CI and block agents, so they have to be rare on legitimate fi
 | [openai/codex](https://github.com/openai/codex): AGENTS.md and bundled skills | all agent configs | **0** |
 | [anthropics/claude-code](https://github.com/anthropics/claude-code): commands, agents, plugins | all agent configs | **0** |
 | [sst/opencode](https://github.com/sst/opencode), [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code), [charmbracelet/crush](https://github.com/charmbracelet/crush), [block/goose](https://github.com/block/goose), [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) | 233 | **1** ✱ |
+| [huggingface_hub](https://github.com/huggingface/huggingface_hub), [huggingface.js](https://github.com/huggingface/huggingface.js), [smolagents](https://github.com/huggingface/smolagents) | 4 | **0** |
 | A real `~/.claude` with official skills and plugins | 399 | **0** |
 
 ✱ Intentional: a Qwen Code skill *script* that launches an agent with `--yolo` (no permission prompts). That's fine for Qwen's own developers, but it's exactly what you want to know before installing a skill.

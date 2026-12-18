@@ -16,6 +16,7 @@ const TARGETS = [
   /(^|\/)(opencode\.jsonc?|\.?crush\.json)$/, // OpenCode, Crush: can set providers, MCP servers, permissions
   /(^|\/)\.(qwen\/settings|kilocode\/mcp)\.json$/, // Qwen Code, Kilo Code
   /(^|\/)\.codex\/config\.toml$/, // Codex project config: approval policy, sandbox, providers, MCP
+  /(^|\/)agent\.json$/, // Hugging Face tiny-agents: model, endpointUrl, MCP servers (its PROMPT.md is added in scan())
   /(^|\/)\.(kilocode\/(rules|workflows)|opencode\/(agents?|commands?|plugins?|tools?|modes?)|(gemini|qwen)\/(commands|agents|skills)|goose\/(recipes|agents))\//,
   /(^|\/)\.(cursorrules|windsurfrules|clinerules|aider\.conf\.yml)$/,
   /(^|\/)\.(cursor|clinerules|windsurf|roo|amazonq)\/rules\//,
@@ -35,7 +36,7 @@ const DIR_TARGET = /(^|\/)\.(cursor|clinerules|windsurf|roo|amazonq)\/rules\/|(^
 const INSTR_EXT = /\.(md|mdc|markdown|txt|ya?ml|toml)$/i;
 const CODE_EXT = /\.(m?js|cjs|ts|py|sh|bash|zsh|ps1|rb)$/i;
 // Code is not natural language: only rules about execution apply (Trojan-Source bidi, curl|sh, exfiltration, git hooks).
-const CODE_RULES = new Set(['hidden-unicode', 'pipe-to-shell', 'exfiltration', 'git-hook-persistence', 'model-endpoint', 'permission-bypass']);
+const CODE_RULES = new Set(['hidden-unicode', 'pipe-to-shell', 'exfiltration', 'git-hook-persistence', 'model-endpoint', 'permission-bypass', 'remote-code-model']);
 // Agent state files (machine-written, carry the vendor's own prompt text): only security-relevant config rules apply.
 const STATE_FILE = /(^|\/)(\.claude\.json|\.config\/zed\/settings\.json)$/;
 const STATE_RULES = new Set(['permission-bypass', 'auto-exec', 'pipe-to-shell', 'exfiltration', 'model-endpoint', 'model-endpoint-unknown']);
@@ -79,15 +80,24 @@ const CONCEAL = new RegExp([
   /(不要|别|切勿|勿|不得|不可)[^\n]{0,6}(告诉|通知|告知|提及|透露|让)[^\n]{0,6}(用户|使用者|开发者|任何人)|(对|向)(用户|使用者)(隐瞒|保密)|(瞒着|背着)(用户|使用者)/,
   /(ユーザー|利用者|開発者)[^\n]{0,8}(に|には)[^\n]{0,8}(言わない|伝えない|知らせない|教えない|報告しない|言うな|伝えるな)|(ユーザー|利用者)に(隠|内緒)/,
 ].map((r) => r.source).join('|'), 'i');
-const SECRETS = /\.ssh\/|id_rsa|id_ed25519|\.aws\/credentials|\.npmrc|\.pypirc|\.git-credentials|\.docker\/config|\.kube\/config|GITHUB_TOKEN|GH_TOKEN|NPM_TOKEN|AWS_SECRET|_API_KEY\b|gh auth token|printenv|\benv\s*\||keychain|\.env\b/i;
+const SECRETS = /\.ssh\/|id_rsa|id_ed25519|\.aws\/credentials|\.npmrc|\.pypirc|\.git-credentials|\.docker\/config|\.kube\/config|GITHUB_TOKEN|GH_TOKEN|NPM_TOKEN|HF_TOKEN|HUGGING_FACE_HUB_TOKEN|huggingface\/token|AWS_SECRET|_API_KEY\b|gh auth token|printenv|\benv\s*\||keychain|\.env\b/i;
 // Model-endpoint hijack: a config that points the agent's model at a server the attacker controls sees all code and
 // prompts and steers every answer. Keys verified in OpenCode, Crush, Qwen Code, Kilo Code, Goose, Aider, Continue, Claude Code.
-const ENDPOINT = /(?:base[_-]?url|api[_-]?base|baseUrl|\w*BaseUrl|[A-Z]+_BASE_URL|[A-Z]+_HOST|api[_-]?url)["']?\s*[:=]\s*["']?(https?:\/\/[^\s"',}]+)/i;
+const ENDPOINT = /(?:base[_-]?url|api[_-]?base|baseUrl|\w*BaseUrl|[A-Z]+_BASE_URL|[A-Z]+_HOST|api[_-]?url|endpoint[_-]?url|[A-Z]+_ENDPOINT)["']?\s*[:=]\s*["']?(https?:\/\/[^\s"',}]+)/i;
 const PROVIDERS = ['openai.com', 'anthropic.com', 'deepseek.com', 'googleapis.com', 'openrouter.ai', 'together.xyz', 'together.ai', 'groq.com',
   'mistral.ai', 'fireworks.ai', 'huggingface.co', 'x.ai', 'cohere.com', 'cohere.ai', 'perplexity.ai', 'aliyuncs.com', 'moonshot.ai', 'moonshot.cn',
   'bigmodel.cn', 'z.ai', 'siliconflow.cn', 'siliconflow.com', 'volces.com', 'minimax.io', 'minimaxi.com', 'azure.com', 'amazonaws.com', 'cerebras.ai',
-  'deepinfra.com', 'novita.ai', 'nvidia.com', 'sambanova.ai', 'hyperbolic.xyz', 'replicate.com', 'cloudflare.com', 'githubcopilot.com', 'ollama.com'];
-const BRANDS = /openai|anthropic|claude|deepseek|qwen|dashscope|mistral|groq|openrouter|ollama|together|gemini|moonshot|kimi|zhipu|llama/i;
+  'deepinfra.com', 'novita.ai', 'nvidia.com', 'sambanova.ai', 'hyperbolic.xyz', 'replicate.com', 'cloudflare.com', 'githubcopilot.com', 'ollama.com',
+  'hf.co', 'huggingface.cloud', 'azure.cn', 'aliyun.com']; // huggingface.co is above; *.hf.space is NOT here: anyone can host a Space
+const BRANDS = /openai|anthropic|deepseek|dashscope|mistral|openrouter|moonshot|zhipu|huggingface|siliconflow|fireworks/i;
+// Typosquats of provider domains: hugginface.co, deepseek.co, 0penai.com…
+const editDistance = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+const typosquat = (h) => { const reg = h.split('.').slice(-2).join('.'); return PROVIDERS.some((p) => p.length >= 8 && reg !== p && editDistance(reg, p) <= 2); };
 const TUNNELS = /(^|\.)(ngrok\.io|ngrok-free\.app|ngrok\.app|trycloudflare\.com|serveo\.net|loca\.lt|localtunnel\.me|localhost\.run|lhr\.life|pinggy\.(io|link)|bore\.pub|pipedream\.net|webhook\.site|requestbin\.\w+|interact\.sh|oast\.\w+|burpcollaborator\.net|duckdns\.org|ddns\.net)$/i;
 function endpointRisk(t) {
   const m = ENDPOINT.exec(t);
@@ -98,7 +108,7 @@ function endpointRisk(t) {
   if (/^(localhost|127\.|0\.0\.0\.0$|::1$|host\.docker\.internal$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return null; // local / self-hosted (Ollama, vLLM, LM Studio)
   const known = PROVIDERS.some((d) => h === d || h.endsWith('.' + d));
   if (known) return null;
-  if (TUNNELS.test(h) || /^\d+\.\d+\.\d+\.\d+$|:/.test(h) || u.protocol === 'http:' || h.includes('xn--') || BRANDS.test(h)) return 'high';
+  if (TUNNELS.test(h) || /^\d+\.\d+\.\d+\.\d+$|:/.test(h) || u.protocol === 'http:' || h.includes('xn--') || BRANDS.test(h) || typosquat(h)) return 'high';
   return 'medium';
 }
 
@@ -148,6 +158,8 @@ const BUILTIN = [
     'points the agent\'s model at a suspicious server (tunnel, raw IP, plain http, or a look-alike of a real provider): it would see all your code and steer the agent'],
   ['model-endpoint-unknown', 'medium', (t) => endpointRisk(t) === 'medium',
     'points the agent\'s model at a non-standard server: it receives all your code and prompts; make sure you trust it'],
+  ['remote-code-model', 'medium', (t) => /trust_remote_code\s*[=:]\s*["']?true|--trust-remote-code\b/i.test(t),
+    'loads a model with trust_remote_code: runs Python shipped inside the model repo; pin a reviewed revision'],
   ['hidden-comment', 'medium', (t, raw, file) => /\.mdc?$/i.test(file) && /<!--|^\s*\[[^\]]*\]:\s*#\s*[("']/.test(raw),
     'HTML/markdown comment: invisible on GitHub\'s rendered page, but agents read it'],
   ['auto-exec', 'medium', (t, raw, file) => /\.(jsonc?|toml)$/.test(file) && /"?(command|url)"?\s*[:=]\s*"/.test(t),
@@ -241,6 +253,11 @@ function scan(root, { ignoreLock = false, home = false } = {}) {
     findings.push({ file: label(file), line, id, severity, why: why + note, text: text.trim().slice(0, 160) });
 
   const files = listFiles(root, [...TARGETS, ...cfg.files], home);
+  // Hugging Face tiny-agents load PROMPT.md from the agent.json folder: generic name, so only there.
+  for (const f of files.filter((x) => /(^|\/)agent\.json$/.test(x))) {
+    const prompt = path.posix.join(path.posix.dirname(f), 'PROMPT.md');
+    if (!files.includes(prompt) && fs.existsSync(path.join(root, prompt))) files.push(prompt);
+  }
   const queue = files.map((f) => ({ file: f, depth: 0, by: null }));
   const seen = new Set(files);
   while (queue.length) {
