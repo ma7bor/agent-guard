@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (open models)
+- Config files of agents commonly used with open models (DeepSeek, Qwen, Llama…), verified in each tool's source: Qwen Code (`QWEN.md`, `.qwen/`), OpenCode (`opencode.json(c)`, `.opencode/`), Crush (`crush.json`, `CRUSH.md`), Goose (`.goosehints`, `.goose/recipes`), Kilo Code (`.kilocode/`), Zed (`.rules`, `AGENT.md`), Gemini/Qwen custom commands, Codex project `.codex/config.toml`, and their home folders.
+- `model-endpoint` rule: detects configs that point the agent's model at a tunnel, raw IP, plain-http, punycode or provider look-alike server (high); unknown HTTPS hosts are medium; official providers and local/LAN models are allowed.
+
+### Changed
+- `permission-bypass` is high for real settings and for scripts that launch an agent without prompts; a flag merely mentioned in markdown is the new medium `permission-bypass-flag`. `"Bash"` only counts inside an `allow` list.
+- `git-hook-persistence` requires actually installing a hook (`git config core.hooksPath X`, writing into `.git/hooks/`), not mentioning one.
+
 ### Added
 - **Gatekeeper**: `agent-guard exec <agent>` scans the repo and home configs and refuses to start the agent on high findings. `--hook` mode for Claude Code's `UserPromptSubmit` hook (exit 2 blocks the prompt).
 - **Home-folder scan** (`--home`, lockable): `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, `~/.cursor`, `~/.codeium`, `~/.continue`, `~/.config/opencode`.

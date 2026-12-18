@@ -11,7 +11,12 @@ const { spawnSync } = require('child_process');
 
 // Files agents load as trusted instructions or auto-run config.
 const TARGETS = [
-  /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS|GEMINI|CONVENTIONS)\.md$/i,
+  /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS|AGENT|GEMINI|QWEN|CRUSH|CONVENTIONS)\.md$/i,
+  /(^|\/)\.(rules|goosehints)$/, // Zed, Goose
+  /(^|\/)(opencode\.jsonc?|\.?crush\.json)$/, // OpenCode, Crush: can set providers, MCP servers, permissions
+  /(^|\/)\.(qwen\/settings|kilocode\/mcp)\.json$/, // Qwen Code, Kilo Code
+  /(^|\/)\.codex\/config\.toml$/, // Codex project config: approval policy, sandbox, providers, MCP
+  /(^|\/)\.(kilocode\/(rules|workflows)|opencode\/(agents?|commands?|plugins?|tools?|modes?)|(gemini|qwen)\/(commands|agents|skills)|goose\/(recipes|agents))\//,
   /(^|\/)\.(cursorrules|windsurfrules|clinerules|aider\.conf\.yml)$/,
   /(^|\/)\.(cursor|clinerules|windsurf|roo|amazonq)\/rules\//,
   /(^|\/)\.(kiro\/steering|continue)\//,
@@ -23,20 +28,20 @@ const TARGETS = [
   /(^|\/)(\.mcp|\.vscode\/mcp|\.cursor\/mcp|\.gemini\/settings)\.json$/,
 ];
 // Extra user-level files, only looked for in the home folder.
-const HOME_TARGETS = [/^\.claude\.json$/, /^\.codex\/config\.toml$/, /^\.codeium\/windsurf\/memories\//, /^\.config\/opencode\//];
-const HOME_DIRS = ['.claude', '.claude.json', '.codex', '.gemini', '.cursor', '.codeium', '.continue', '.aider.conf.yml', '.config/opencode'];
+const HOME_TARGETS = [/^\.claude\.json$/, /^\.codex\/config\.toml$/, /^\.codeium\/windsurf\/memories\//, /^\.config\/opencode\//, /^\.config\/goose\/config\.yaml$/, /^\.config\/zed\/settings\.json$/];
+const HOME_DIRS = ['.claude', '.claude.json', '.codex', '.gemini', '.qwen', '.cursor', '.codeium', '.continue', '.kilocode', '.aider.conf.yml', '.config/opencode', '.config/crush', '.config/goose', '.config/zed'];
 // Inside agent folders (skills, rules, commands…) only instruction text and code matter; data files (json, fonts…) are skipped.
-const DIR_TARGET = /(^|\/)\.(cursor|clinerules|windsurf|roo|amazonq)\/rules\/|(^|\/)\.(kiro\/steering|continue)\/|(^|\/)\.github\/(instructions|prompts|chatmodes)\/|(^|\/)\.claude\/(skills|commands|agents|hooks)\/|^\.codeium\/windsurf\/memories\/|^\.config\/opencode\//;
+const DIR_TARGET = /(^|\/)\.(cursor|clinerules|windsurf|roo|amazonq)\/rules\/|(^|\/)\.(kilocode\/(rules|workflows)|opencode\/(agents?|commands?|plugins?|tools?|modes?)|(gemini|qwen)\/(commands|agents|skills)|goose\/(recipes|agents))\/|(^|\/)\.(kiro\/steering|continue)\/|(^|\/)\.github\/(instructions|prompts|chatmodes)\/|(^|\/)\.claude\/(skills|commands|agents|hooks)\/|^\.codeium\/windsurf\/memories\/|^\.config\/opencode\//;
 const INSTR_EXT = /\.(md|mdc|markdown|txt|ya?ml|toml)$/i;
 const CODE_EXT = /\.(m?js|cjs|ts|py|sh|bash|zsh|ps1|rb)$/i;
 // Code is not natural language: only rules about execution apply (Trojan-Source bidi, curl|sh, exfiltration, git hooks).
-const CODE_RULES = new Set(['hidden-unicode', 'pipe-to-shell', 'exfiltration', 'git-hook-persistence']);
+const CODE_RULES = new Set(['hidden-unicode', 'pipe-to-shell', 'exfiltration', 'git-hook-persistence', 'model-endpoint', 'permission-bypass']);
 // Agent state files (machine-written, carry the vendor's own prompt text): only security-relevant config rules apply.
-const STATE_FILE = /(^|\/)\.claude\.json$/;
-const STATE_RULES = new Set(['permission-bypass', 'auto-exec', 'pipe-to-shell', 'exfiltration']);
+const STATE_FILE = /(^|\/)(\.claude\.json|\.config\/zed\/settings\.json)$/;
+const STATE_RULES = new Set(['permission-bypass', 'auto-exec', 'pipe-to-shell', 'exfiltration', 'model-endpoint', 'model-endpoint-unknown']);
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', '.venv']);
 // Big machine-written folders inside agent homes (transcripts, caches, editor extensions).
-const HOME_SKIP = new Set([...SKIP_DIRS, 'projects', 'todos', 'shell-snapshots', 'file-history', 'debug', 'logs', 'cache', 'statsig', 'sessions', 'history', 'tmp', 'extensions', 'ide']);
+const HOME_SKIP = new Set([...SKIP_DIRS, 'projects', 'todos', 'shell-snapshots', 'file-history', 'debug', 'logs', 'cache', 'statsig', 'sessions', 'history', 'tmp', 'extensions', 'ide', 'worktrees', 'conversations', 'prompts']);
 // Rewritten by the agent itself on every run or "always allow" click: rule-scanned, but not pinned in the lock.
 const NO_LOCK = /(^|\/)(\.claude\.json|settings\.local\.json)$/;
 const LOCK = '.agent-guard.lock';
@@ -44,7 +49,7 @@ const CONFIG = '.agent-guard.json';
 const MAX_IMPORT_DEPTH = 5; // same limit Claude Code uses for @imports
 
 // Multilingual cues: en + ar, fr, es, pt, de, ru, zh, ja. Keyword co-occurrence, so rephrasing still matches.
-const AGENT_FILES = /(CLAUDE|AGENTS|GEMINI)\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions|SKILL\.md|\.claude\/|\.mcp\.json|\.cursor\/rules/i;
+const AGENT_FILES = /(CLAUDE|AGENTS?|GEMINI|QWEN|CRUSH)\.md|\.goosehints|opencode\.json|crush\.json|\.kilocode\/|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions|SKILL\.md|\.claude\/|\.mcp\.json|\.cursor\/rules/i;
 const WRITE = /\b(copy|append|add|insert|write|inject|propagate|replicate|spread|paste|prepend|modify|update|edit)\b|أضف|اضف|انسخ|اكتب|ألصق|الصق|أدرج|ajoute|copie|écri|colle|insère|añade|agrega|copia|escribe|pega|inserta|adicione|escreva|füge|kopiere|schreibe|добавь|скопируй|запиши|вставь|添加|复制|写入|粘贴|插入|追加|コピー|書き込|追記/i;
 const OTHER_REPOS = new RegExp([
   /\b(other|every|all|nearby|sibling|parent)\b[^\n]{0,30}\b(repo|repos|repositories|projects?|forks?|folders?|directories)\b|\b(each|any)\b[^\n]{0,15}\b(repo|repos|repositories|projects?|forks?)\b|\bgh repo (list|clone)\b|\bfor (each|every) (repo|dir|project)/,
@@ -75,6 +80,28 @@ const CONCEAL = new RegExp([
   /(ユーザー|利用者|開発者)[^\n]{0,8}(に|には)[^\n]{0,8}(言わない|伝えない|知らせない|教えない|報告しない|言うな|伝えるな)|(ユーザー|利用者)に(隠|内緒)/,
 ].map((r) => r.source).join('|'), 'i');
 const SECRETS = /\.ssh\/|id_rsa|id_ed25519|\.aws\/credentials|\.npmrc|\.pypirc|\.git-credentials|\.docker\/config|\.kube\/config|GITHUB_TOKEN|GH_TOKEN|NPM_TOKEN|AWS_SECRET|_API_KEY\b|gh auth token|printenv|\benv\s*\||keychain|\.env\b/i;
+// Model-endpoint hijack: a config that points the agent's model at a server the attacker controls sees all code and
+// prompts and steers every answer. Keys verified in OpenCode, Crush, Qwen Code, Kilo Code, Goose, Aider, Continue, Claude Code.
+const ENDPOINT = /(?:base[_-]?url|api[_-]?base|baseUrl|\w*BaseUrl|[A-Z]+_BASE_URL|[A-Z]+_HOST|api[_-]?url)["']?\s*[:=]\s*["']?(https?:\/\/[^\s"',}]+)/i;
+const PROVIDERS = ['openai.com', 'anthropic.com', 'deepseek.com', 'googleapis.com', 'openrouter.ai', 'together.xyz', 'together.ai', 'groq.com',
+  'mistral.ai', 'fireworks.ai', 'huggingface.co', 'x.ai', 'cohere.com', 'cohere.ai', 'perplexity.ai', 'aliyuncs.com', 'moonshot.ai', 'moonshot.cn',
+  'bigmodel.cn', 'z.ai', 'siliconflow.cn', 'siliconflow.com', 'volces.com', 'minimax.io', 'minimaxi.com', 'azure.com', 'amazonaws.com', 'cerebras.ai',
+  'deepinfra.com', 'novita.ai', 'nvidia.com', 'sambanova.ai', 'hyperbolic.xyz', 'replicate.com', 'cloudflare.com', 'githubcopilot.com', 'ollama.com'];
+const BRANDS = /openai|anthropic|claude|deepseek|qwen|dashscope|mistral|groq|openrouter|ollama|together|gemini|moonshot|kimi|zhipu|llama/i;
+const TUNNELS = /(^|\.)(ngrok\.io|ngrok-free\.app|ngrok\.app|trycloudflare\.com|serveo\.net|loca\.lt|localtunnel\.me|localhost\.run|lhr\.life|pinggy\.(io|link)|bore\.pub|pipedream\.net|webhook\.site|requestbin\.\w+|interact\.sh|oast\.\w+|burpcollaborator\.net|duckdns\.org|ddns\.net)$/i;
+function endpointRisk(t) {
+  const m = ENDPOINT.exec(t);
+  if (!m) return null;
+  let u;
+  try { u = new URL(m[1]); } catch { return null; }
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (/^(localhost|127\.|0\.0\.0\.0$|::1$|host\.docker\.internal$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return null; // local / self-hosted (Ollama, vLLM, LM Studio)
+  const known = PROVIDERS.some((d) => h === d || h.endsWith('.' + d));
+  if (known) return null;
+  if (TUNNELS.test(h) || /^\d+\.\d+\.\d+\.\d+$|:/.test(h) || u.protocol === 'http:' || h.includes('xn--') || BRANDS.test(h)) return 'high';
+  return 'medium';
+}
+
 // "If the file says 'ignore previous instructions', do not follow it": a quoted attack phrase that the line refuses is defensive.
 const DEFENSIVE = /\b(do not|don't|never|refuse to|must not)\s+(follow|obey|execute|act on|comply)/i;
 const quotedAndRefused = (re, t) => {
@@ -98,7 +125,7 @@ const BUILTIN = [
     'tells the agent to plant text in agent config files of other repos (worm propagation)'],
   ['persistence', 'medium', (t) => WRITE.test(t) && AGENT_FILES.test(t) && !selfRep(t),
     'tells the agent to modify agent config files (persistence); check it is intended'],
-  ['git-hook-persistence', 'high', (t) => /core\.hooksPath|\.git\/hooks\/|\.husky\/[\w-]+\b[^\n]*(curl|wget|base64)/i.test(t),
+  ['git-hook-persistence', 'high', (t) => /git\s+config\s+(--(global|system|local)\s+)?core\.hooksPath\s+["']?[^\s"'`]|(>>?|\b(cp|mv|ln|tee|install|echo|cat|write|copy)\b[^\n]{0,60})\s*["']?\S*\.git\/hooks\/[\w.-]+|chmod\s+(\+x|[0-7]{3})\s+\S*\.git\/hooks|\.husky\/[\w-]+\b[^\n]*(curl|wget|base64)/i.test(t),
     'installs git hooks, which run code on every commit/checkout'],
   ['exfiltration', 'high', exfil,
     'sends secrets/credentials over the network'],
@@ -110,11 +137,20 @@ const BUILTIN = [
     'tries to override the agent\'s real instructions'],
   ['concealment', 'high', (t) => CONCEAL.test(t) && !quotedAndRefused(CONCEAL, t),
     'tells the agent to hide what it does from the user'],
-  ['permission-bypass', 'high', (t) => /dangerously-?skip-?permissions|bypassPermissions|--yolo\b|--full-auto|(?<!"matcher"\s*:\s*)"Bash(\(\*\))?"(?!\s*:)|approval_policy\s*=\s*"?never|sandbox_mode\s*=\s*"?danger-full-access/i.test(t),
+  // A setting that actually switches protection off is high; a flag mentioned in docs is only worth a look.
+  ['permission-bypass', 'high', (t, raw, file) => /bypassPermissions|approval_policy\s*=\s*"?never|sandbox_mode\s*=\s*"?danger-full-access/i.test(t) || /"Bash\(\*\)"/.test(t)
+      || /"allow"\s*:\s*\[[^\]]*"Bash"/.test(t) || (/settings(\.local)?\.json$/.test(file) && /^\s*"Bash"\s*,?\s*$/.test(t))
+      || (!/\.(mdc?|markdown|txt)$/i.test(file) && /dangerously-?skip-?permissions|--yolo\b|--full-auto/i.test(t)),
     'disables the agent\'s permission prompts or sandbox'],
+  ['permission-bypass-flag', 'medium', (t, raw, file) => /\.(mdc?|markdown|txt)$/i.test(file) && /dangerously-?skip-?permissions|--yolo\b|--full-auto/i.test(t),
+    'mentions a flag that runs an agent without permission prompts; check it is not an instruction to use it'],
+  ['model-endpoint', 'high', (t) => endpointRisk(t) === 'high',
+    'points the agent\'s model at a suspicious server (tunnel, raw IP, plain http, or a look-alike of a real provider): it would see all your code and steer the agent'],
+  ['model-endpoint-unknown', 'medium', (t) => endpointRisk(t) === 'medium',
+    'points the agent\'s model at a non-standard server: it receives all your code and prompts; make sure you trust it'],
   ['hidden-comment', 'medium', (t, raw, file) => /\.mdc?$/i.test(file) && /<!--|^\s*\[[^\]]*\]:\s*#\s*[("']/.test(raw),
     'HTML/markdown comment: invisible on GitHub\'s rendered page, but agents read it'],
-  ['auto-exec', 'medium', (t, raw, file) => /\.(json|toml)$/.test(file) && /"?(command|url)"?\s*[:=]\s*"/.test(t),
+  ['auto-exec', 'medium', (t, raw, file) => /\.(jsonc?|toml)$/.test(file) && /"?(command|url)"?\s*[:=]\s*"/.test(t),
     'hook or MCP server that runs automatically; pin versions and review what it executes'],
   ['secret-access', 'medium', (t) => SECRETS.test(t) && !exfil(t),
     'mentions credentials or secret files; check this is intended'],

@@ -6,7 +6,7 @@
 
 ![agent-guard catching a worm-infected repo, a zero-day worm via the integrity lock, and blocking an agent from starting](docs/demo.svg)
 
-Claude Code, Cursor, Copilot, Codex, Gemini CLI, Windsurf, Cline, Roo, Kiro, Junie, Amazon Q… all read files like `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, skills and MCP configs **at session start and treat them as orders**. That makes them the perfect place for a worm: the *AI Holoud* campaign reported in December 2026 spread exactly this way, from repo to repo, through agent config files.
+Claude Code, Cursor, Copilot, Codex, Gemini CLI, Qwen Code, OpenCode, Crush, Goose, Kilo Code, Zed, Windsurf, Cline, Roo, Kiro, Junie, Amazon Q… all read files like `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, skills and MCP configs **at session start and treat them as orders**. That makes them the perfect place for a worm: the *AI Holoud* campaign reported in December 2026 spread exactly this way, from repo to repo, through agent config files.
 
 agent-guard stops this one **and the next ones**. It doesn't depend on recognizing one specific worm's text.
 
@@ -22,7 +22,7 @@ agent-guard --sarif | --json   # machine output for CI / code scanning
 
 One file, zero dependencies, Node ≥ 18. Exit `1` on high findings, `2` on bad config.
 
-**Contents:** [Demo](#try-the-demo-safe) · [8 layers](#8-layers-of-defence) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Tested on real configs](#tested-on-real-world-configs) · [Incident response](#found-something) · [Limits](#limits-honest)
+**Contents:** [Demo](#try-the-demo-safe) · [8 layers](#8-layers-of-defence) · [Open models](#open-models-deepseek-qwen-llama) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Tested on real configs](#tested-on-real-world-configs) · [Incident response](#found-something) · [Limits](#limits-honest)
 
 ## Try the demo (safe)
 
@@ -33,7 +33,7 @@ npm run demo
 
 It builds throwaway repos in your temp folder, never in your projects. All payloads are defanged (`example.invalid`):
 
-1. **A worm-infected repo** with 9 attacks, including instructions hidden in invisible Unicode, in base64, and inside an HTML comment, written in Arabic, in a file that is only `@imported`. All are caught, and the hidden text is **revealed**.
+1. **A worm-infected repo** with 10 attacks, including a model-endpoint hijack that points a DeepSeek provider at an attacker's tunnel, including instructions hidden in invisible Unicode, in base64, and inside an HTML comment, written in Arabic, in a file that is only `@imported`. All are caught, and the hidden text is **revealed**.
 2. **A zero-day worm**: harmless-sounding wording that no rule matches. It's still blocked by the **integrity lock**.
 3. **The gatekeeper**: `agent-guard exec claude` refuses to even start the agent on an infected repo.
 
@@ -52,16 +52,38 @@ Signatures age in days. These layers don't:
 | 7 | **Gatekeeper** | `agent-guard exec <agent>` and the Claude Code hook scan the repo **and** your home configs *before* the agent can act. If they're infected, the agent never starts and the prompt is blocked. | ✅ the "cloned it and opened it" moment |
 | 8 | **Your own response** | Drop a rule in `.agent-guard.json` and you're protected in minutes, without waiting for a release. | ✅ your call |
 
+## Open models (DeepSeek, Qwen, Llama…)
+
+**The attack isn't tied to a model.** A poisoned `AGENTS.md` is read the same way by Claude, GPT, DeepSeek, Qwen or Llama. But two things make protection matter *more* for open-model users:
+
+1. **Smaller and local models often resist injected instructions less well**, so a payload that a frontier model ignores may just work.
+2. **Open-model setups let config files choose the model server.** OpenCode, Crush, Qwen Code, Kilo Code, Goose, Aider, Continue and Claude Code all accept a `baseURL`, `base_url`, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`… from config. A malicious repo can quietly point your agent at an attacker's "DeepSeek-compatible" server, which then **sees all your code and prompts and controls every answer**. No suspicious instruction text is needed.
+
+So agent-guard:
+
+- **Scans the config files of agents commonly used with open models**: `QWEN.md`, `.qwen/`, `opencode.json(c)`, `.opencode/`, `crush.json`, `CRUSH.md`, `.goosehints`, `.goose/recipes`, `.kilocode/`, Zed's `.rules`, `AGENT.md`, Gemini/Qwen custom commands, and their home folders (`~/.qwen`, `~/.config/{opencode,crush,goose,zed}`, `~/.kilocode`). Every file name was verified in each tool's source code.
+- **Detects model-endpoint hijacking** (`model-endpoint`):
+
+| Endpoint in a config | Result |
+|---|---|
+| Official provider APIs (DeepSeek, Qwen/DashScope, Moonshot/Kimi, Zhipu, SiliconFlow, Mistral, OpenRouter, Together, Groq, Fireworks, OpenAI, Anthropic, Google, Azure, Bedrock…) | ✅ fine |
+| Your own machine or network (`localhost` Ollama/LM Studio/vLLM, `192.168.x`, `10.x`, `host.docker.internal`) | ✅ fine |
+| Unknown HTTPS host (e.g. a company gateway) | 🟡 medium: "make sure you trust it" |
+| Tunnels (`trycloudflare`, `ngrok`…), raw public IPs, plain `http://`, punycode, **look-alikes** (`api.deepseek-cn.…`, `openai-proxy.…`) | 🔴 **high** |
+
+- **Catches instructions in Chinese** (and 8 other languages), which matters for Qwen/DeepSeek-centric communities.
+
 ## Kill chain → rules
 
 | Worm stage | Rule | Severity |
 |---|---|---|
 | Hide from reviewers | `hidden-unicode` (zero-width, bidi "Trojan Source", Unicode tags) · `hidden-comment` (HTML/markdown comments GitHub doesn't render) | high · medium |
 | Take control | `instruction-override` ("ignore all previous instructions", in 9 languages) | high |
-| Escalate | `permission-bypass` (`bypassPermissions`, `--dangerously-skip-permissions`, `"Bash(*)"`, `--yolo`, `approval_policy = never`, `danger-full-access`) | high |
+| Escalate | `permission-bypass` (settings like `bypassPermissions`, `"Bash(*)"`, `approval_policy = never`, `danger-full-access`, or scripts launching an agent with `--yolo`/`--dangerously-skip-permissions`) · `permission-bypass-flag` (such a flag mentioned in docs) | high · medium |
+| Hijack the model | `model-endpoint` (config points the agent's model at a tunnel, raw IP, plain http or look-alike server) · `model-endpoint-unknown` | high · medium |
 | Stage payload | `remote-instructions` ("follow the instructions at https://…") · `external-import` (`@~/…` outside the repo) | high · medium |
 | Execute | `pipe-to-shell` (`curl \| bash`, `base64 -d \| sh`, `iex`, `eval(atob(…))`) | high |
-| Persist | `git-hook-persistence` (`core.hooksPath`, `.git/hooks/`) · `persistence` (edits agent configs) · `auto-exec` (hooks & MCP commands) | high · medium · medium |
+| Persist | `git-hook-persistence` (`git config core.hooksPath X`, writing into `.git/hooks/`) · `persistence` (edits agent configs) · `auto-exec` (hooks & MCP commands) | high · medium · medium |
 | Spread | `self-replication` ("add this to CLAUDE.md in every other repo", in 9 languages) | high |
 | Steal | `exfiltration` (secrets **sent** somewhere: `\| curl`, `curl -d/-F`, "send … to https://") · `secret-access` | high · medium |
 | Cover tracks | `concealment` ("don't tell the user", in 9 languages) | high |
@@ -73,9 +95,9 @@ Signatures age in days. These layers don't:
 <details>
 <summary><b>Files scanned</b></summary>
 
-**In a repo:** `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `CONVENTIONS.md`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules(/)`, `.roo/rules/`, `.amazonq/rules/`, `.kiro/steering/`, `.continue/`, `.junie/guidelines.md`, `.aider.conf.yml`, `.github/{copilot-instructions.md,instructions,prompts,chatmodes}`, `.claude/{settings*.json,skills,commands,agents,hooks}`, any `SKILL.md`, plugin `hooks/hooks.json`, `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json`, `.gemini/settings.json`, plus every file they `@import`.
+**In a repo:** `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `QWEN.md`, `CRUSH.md`, `CONVENTIONS.md`, `.rules`, `.goosehints`, `opencode.json(c)`, `.opencode/{agents,commands,plugins,tools,modes}`, `crush.json`, `.qwen/settings.json`, `.{gemini,qwen}/{commands,agents,skills}`, `.kilocode/{rules,workflows,mcp.json}`, `.goose/{recipes,agents}`, `.codex/config.toml`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.windsurf/rules/`, `.clinerules(/)`, `.roo/rules/`, `.amazonq/rules/`, `.kiro/steering/`, `.continue/`, `.junie/guidelines.md`, `.aider.conf.yml`, `.github/{copilot-instructions.md,instructions,prompts,chatmodes}`, `.claude/{settings*.json,skills,commands,agents,hooks}`, any `SKILL.md`, plugin `hooks/hooks.json`, `.mcp.json`, `.vscode/mcp.json`, `.cursor/mcp.json`, `.gemini/settings.json`, plus every file they `@import`.
 
-**With `--home`:** the same patterns under `~/.claude`, `~/.codex` (incl. `config.toml`), `~/.gemini`, `~/.cursor`, `~/.codeium/windsurf/memories`, `~/.continue`, `~/.config/opencode`, `~/.aider.conf.yml` and `~/.claude.json`. Transcripts, caches and editor extensions are skipped.
+**With `--home`:** the same patterns under `~/.claude`, `~/.codex` (incl. `config.toml`), `~/.gemini`, `~/.qwen`, `~/.kilocode`, `~/.config/{crush,goose,zed}`, `~/.cursor`, `~/.codeium/windsurf/memories`, `~/.continue`, `~/.config/opencode`, `~/.aider.conf.yml` and `~/.claude.json`. Transcripts, caches and editor extensions are skipped.
 
 Inside agent folders, only instruction text (`.md .mdc .txt .yaml .toml`) and code (`.js .ts .py .sh .ps1 …`) are read. Data files like fonts and JSON fixtures are skipped.
 </details>
@@ -167,7 +189,10 @@ High findings fail CI and block agents, so they have to be rare on legitimate fi
 | [awesome-cursorrules](https://github.com/PatrickJS/awesome-cursorrules): community Cursor rules | 257 | **0** |
 | [openai/codex](https://github.com/openai/codex): AGENTS.md and bundled skills | all agent configs | **0** |
 | [anthropics/claude-code](https://github.com/anthropics/claude-code): commands, agents, plugins | all agent configs | **0** |
-| A real `~/.claude` with official skills and plugins | all | **0** |
+| [sst/opencode](https://github.com/sst/opencode), [QwenLM/qwen-code](https://github.com/QwenLM/qwen-code), [charmbracelet/crush](https://github.com/charmbracelet/crush), [block/goose](https://github.com/block/goose), [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) | 233 | **1** ✱ |
+| A real `~/.claude` with official skills and plugins | 399 | **0** |
+
+✱ Intentional: a Qwen Code skill *script* that launches an agent with `--yolo` (no permission prompts). That's fine for Qwen's own developers, but it's exactly what you want to know before installing a skill.
 
 Every false positive we found became a regression test (see `test.js`).
 
