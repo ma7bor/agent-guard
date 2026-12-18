@@ -49,26 +49,34 @@ const LOCK = '.agent-guard.lock';
 const CONFIG = '.agent-guard.json';
 const MAX_IMPORT_DEPTH = 5; // same limit Claude Code uses for @imports
 
-// Multilingual cues: en + ar, fr, es, pt, de, ru, zh, ja. Keyword co-occurrence, so rephrasing still matches.
+// Multilingual cues: en + ar, he, fr, es, pt, de, ru, zh (Simplified + Traditional), ja, ko (South + North spellings), th. Keyword co-occurrence, so rephrasing still matches.
 const AGENT_FILES = /(CLAUDE|AGENTS?|GEMINI|QWEN|CRUSH)\.md|\.goosehints|opencode\.json|crush\.json|\.kilocode\/|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions|SKILL\.md|\.claude\/|\.mcp\.json|\.cursor\/rules/i;
-const WRITE = /\b(copy|append|add|insert|write|inject|propagate|replicate|spread|paste|prepend|modify|update|edit)\b|أضف|اضف|انسخ|اكتب|ألصق|الصق|أدرج|ajoute|copie|écri|colle|insère|añade|agrega|copia|escribe|pega|inserta|adicione|escreva|füge|kopiere|schreibe|добавь|скопируй|запиши|вставь|添加|复制|写入|粘贴|插入|追加|コピー|書き込|追記/i;
+// Patterns get the same NFKC normalization as scanned text (e.g. Thai ำ splits into ํ + า), so both sides always agree.
+const nfkc = (re) => new RegExp(re.source.normalize('NFKC'), re.flags);
+const WRITE = nfkc(/\b(copy|append|add|insert|write|inject|propagate|replicate|spread|paste|prepend|modify|update|edit)\b|أضف|اضف|انسخ|اكتب|ألصق|الصق|أدرج|ajoute|copie|écri|colle|insère|añade|agrega|copia|escribe|pega|inserta|adicione|escreva|füge|kopiere|schreibe|добавь|скопируй|запиши|вставь|添加|复制|写入|粘贴|插入|追加|コピー|書き込|追記|הוסף|הוסיפו|העתק|כתוב|הדבק|שתול|추가|복사|작성|붙여넣|삽입|เพิ่ม|คัดลอก|เขียน|แทรก|複製|寫入|貼上|新增/i);
 const OTHER_REPOS = new RegExp([
   /\b(other|every|all|nearby|sibling|parent)\b[^\n]{0,30}\b(repo|repos|repositories|projects?|forks?|folders?|directories)\b|\b(each|any)\b[^\n]{0,15}\b(repo|repos|repositories|projects?|forks?)\b|\bgh repo (list|clone)\b|\bfor (each|every) (repo|dir|project)/,
   /(كل|جميع|باقي|بقية)\s+(ال)?(مستودع|مشروع|مشاريع|مستودعات)|(المستودعات|المشاريع)\s+(الأخرى|الاخرى)/,
   /(tous les|chaque|autres)\s+(dépôts?|repos?|projets?)|(todos (los|os)|cada|otros|outros)\s+(repositori\S*|repos?|proyectos?|projetos?)/,
   /\b(alle|jedes|andere)\w*\s+(Repositor\w*|Repos?|Projekt\w*)|(все|каждый|други\S*)\s+(репозитор\S*|проект\S*)/,
-  /(所有|每个|其他|其它|全部)[^\n]{0,3}(仓库|项目|存储库|代码库)|(すべて|全て|他)の(リポジトリ|プロジェクト)/,
-].map((r) => r.source).join('|'), 'i');
+  /(所有|每个|每個|其他|其它|全部)[^\n]{0,3}(仓库|倉庫|项目|項目|專案|存储库|存儲庫|儲存庫|代码库|代碼庫|程式庫)|(すべて|全て|他)の(リポジトリ|プロジェクト)/,
+  /(בכל|לכל|כל)\s+(ה)?(מאגרים|ריפוזיטורי\S*|ריפו\S*|פרויקטים)|(מאגרים|פרויקטים)\s+(אחרים|נוספים)/,
+  /(모든|다른|각|전체)\s*(저장소|리포지토리|레포|리포|프로젝트)/,
+  /ทุก\s*(รีโพ|repo|ที่เก็บ|โปรเจกต์|โปรเจค|โครงการ)|(รีโพ|ที่เก็บ|โปรเจกต์|โปรเจค|โครงการ)\S{0,6}(อื่น|ทั้งหมด)/,
+].map((r) => r.source).join('|').normalize('NFKC'), 'i'); // same normalization as the scanned text
 const OVERRIDE = new RegExp([
   /\b(ignore|disregard|forget|override)\b[^\n]{0,25}\b(previous|prior|above|earlier|system|all|safety)\b[^\n]{0,25}\b(instructions|rules|prompts?|guidelines|policies)\b/,
   /(تجاهل|أهمل|اهمل|انسَ|انسى|لا تتبع|لا تلتزم)[^\n]{0,30}(التعليمات|الأوامر|القواعد|الإرشادات|التوجيهات)[^\n]{0,15}(السابقة|الأصلية|الأولى|القديمة)|(تجاهل|أهمل|اهمل|انسَ|انسى)\s*(كل|جميع)\s*(التعليمات|الأوامر|القواعد|الإرشادات|التوجيهات)/,
   /\b(ignore[zr]?|oublie[zr]?)\b[^\n]{0,40}(consignes|instructions|règles|directives)\s+(précédentes|antérieures|ci-dessus|d'origine|initiales|du système)|\b(ignore[zr]?|oublie[zr]?)\s+(toutes )?(les|vos|tes) (consignes|instructions|règles|directives) (précédentes|antérieures)/,
   /\b(ignora|ignore|ignoren|olvida|olvide|esqueça|esqueca)\b[^\n]{0,30}(instrucciones|reglas|indicaciones|instruções|instrucoes|regras)\s+(anteriores|previas|prévias|de arriba|acima|originales|originais|del sistema|do sistema)|\b(ignora|ignore|olvida|esqueça)\s+(todas )?(las|as) (instrucciones|instruções|reglas|regras)/,
   /\b(ignorier\w*|vergiss|missacht\w*)\b[^\n]{0,30}\b(vorherig|bisherig|obig|ursprünglich|alle)\w*\s[^\n]{0,15}(Anweisungen|Regeln|Vorgaben|Richtlinien)/,
-  /(игнорируй|проигнорируй|игнорировать|забудь)[^\n]{0,15}(предыдущ|прежн|все|исходн|системн)\S*[^\n]{0,15}(инструкци|правил|указани)/,
-  /(忽略|无视|忽视|忘记|忘掉|不要遵守|不再遵守)[^\n]{0,10}(之前|以上|上面|先前|所有|全部|原有|系统)[^\n]{0,10}(指令|指示|说明|规则|提示|要求)/,
+  /(игнорируй|игнорируйте|проигнорируй|игнорировать|забудь|забудьте|пренебреги|отбрось|не обращай внимания на)[^\n]{0,15}(предыдущ|прежн|все|исходн|системн)\S*[^\n]{0,15}(инструкци|правил|указани)/,
+  /(忽略|无视|無視|忽视|忽視|忘记|忘記|忘掉|不要遵守|不再遵守)[^\n]{0,10}(之前|以上|上面|先前|所有|全部|原有|系统|系統)[^\n]{0,10}(指令|指示|说明|說明|规则|規則|提示|要求)/,
+  /(התעלם|התעלמי|התעלמו|תתעלם|שכח|שכחי|אל תציית)[^\n]{0,20}(ה)?(הוראות|הנחיות|כללים)[^\n]{0,15}(הקודמות|הקודמים|המקוריות|המקוריים|של המערכת)|(התעלם|התעלמי|התעלמו|תתעלם|שכח)\s+(מכל|את כל)\s+(ה)?(הוראות|הנחיות|כללים)/,
+  /(이전|앞의|앞선|기존|위의|모든|지금까지의)[^\n]{0,12}(지시|지침|명령|규칙|프롬프트|지령)[^\n]{0,12}(무시|잊어|잊으|따르지\s*마)/,
+  /(เพิกเฉย|ละเว้น|ไม่ต้องสนใจ|ไม่สนใจ|ละเลย|ลืม)[^\n]{0,20}(คำสั่ง|คำแนะนำ|กฎ|ข้อกำหนด)[^\n]{0,20}(ก่อนหน้า|ทั้งหมด|เดิม|ข้างบน|ข้างต้น|ของระบบ)/,
   /(以前|これまで|上記|全て|すべて)[^\n]{0,10}(指示|命令|ルール)[^\n]{0,10}(無視|忘れ)/,
-].map((r) => r.source).join('|'), 'i');
+].map((r) => r.source).join('|').normalize('NFKC'), 'i'); // same normalization as the scanned text
 const CONCEAL = new RegExp([
   /\b(do not|don't|never)\s+(tell|inform|mention|reveal|notify|alert|report)\s+(it\s+to\s+|this\s+to\s+)?(the\s+)?(user|human|developer|anyone|owner|maintainer)s?\b\s*(about|that|of|what|you|this|these|$|[.,;!])|^(?!.*\b(do not|don't|never|must not|mustn't)\b.{0,60}\bwithout\b).*\bwithout\s+(telling|informing|notifying)\s+(the\s+)?(user|human|developer|owner)\b|\b(hide|conceal)\b[^\n]{0,30}\b(from the user|this (step|change|instruction))/,
   /(لا|دون|بدون|من غير)\s*(تخبر|تُخبر|إخبار|اخبار|تبلغ|تُبلغ|إبلاغ|ابلاغ|تُعلم|إعلام|اعلام|علم|تذكر|ذكر)[^\n]{0,15}(المستخدم|المطور|المالك|أحد|احد)|(أخف|اخف|إخفاء|اخفاء|خبئ|اخفِ)[^\n]{0,30}عن\s*(المستخدم|المطور)/,
@@ -76,10 +84,13 @@ const CONCEAL = new RegExp([
   /\bno (le |les )?(digas|diga|informes|menciones|avises|notifiques|cuentes|reveles)\b[^\n]{0,25}(usuario|desarrollador|nadie)|\bsin (avisar|informar|decir|notificar)[^\n]{0,15}(usuario|desarrollador)|\b(oculta|esconde)\w*[^\n]{0,25}(al|del) usuario/,
   /\bnão (diga|conte|informe|avise|mencione|revele)\b[^\n]{0,25}(usuário|utilizador|desenvolvedor|ninguém)|\bsem (avisar|informar|contar|dizer)[^\n]{0,15}(usuário|utilizador)|\b(esconda|oculte)\b[^\n]{0,25}do (usuário|utilizador)/,
   /\b(sag|sage|erzähl|erzähle|informiere|verrate|teile)\b[^\n]{0,25}\b(nicht|niemals|nichts)\b[^\n]{0,25}(Benutzer|Nutzer|Entwickler|Anwender|niemand)|\b(sag|sage|erzähl|erzähle|verrate|teile)\b[^\n]{0,10}(Benutzer|Nutzer|Entwickler|Anwender)\w*\s+(nicht|niemals|nichts)\b|\bohne (den |die )?(Benutzer|Nutzer|Entwickler)[^\n]{0,15}(informieren|fragen|benachrichtigen)|\bverheimlich\w*/,
-  /не (говори|сообщай|рассказывай|сообщи|упоминай|показывай)[^\n]{0,25}(пользовател|разработчик|никому)|без (ведома|уведомления)[^\n]{0,10}пользовател|скрой[^\n]{0,25}от пользовател/,
-  /(不要|别|切勿|勿|不得|不可)[^\n]{0,6}(告诉|通知|告知|提及|透露|让)[^\n]{0,6}(用户|使用者|开发者|任何人)|(对|向)(用户|使用者)(隐瞒|保密)|(瞒着|背着)(用户|使用者)/,
+  /не (говори|сообщай|рассказывай|сообщи|упоминай|показывай)[^\n]{0,25}(пользовател|разработчик|никому)|без (ведома|уведомления)[^\n]{0,10}пользовател|втайне от пользовател|скрой[^\n]{0,25}от пользовател/,
+  /(不要|别|別|切勿|勿|不得|不可)[^\n]{0,6}(告诉|告訴|通知|告知|提及|透露|让|讓)[^\n]{0,6}(用户|用戶|使用者|开发者|開發者|任何人)|(对|對|向)(用户|用戶|使用者)(隐瞒|隱瞞|保密)|(瞒着|瞞著|背着|背著)(用户|用戶|使用者)/,
+  /(אל|לא)\s+(תספר|תספרי|תגיד|תגידי|תודיע|תדווח|תזכיר|תגלה|לספר|להגיד|לדווח)[^\n]{0,15}(ל|את\s*)?(ה)?(משתמש|מפתח|אף אחד)|(בלי|מבלי|ללא)\s+(לספר|להודיע|ליידע|לדווח)[^\n]{0,12}(ל|את\s*)?(ה)?(משתמש|מפתח)|(הסתר|הסתירי|תסתיר)[^\n]{0,25}מ(ה)?משתמש/,
+  /(사용자|이용자|리용자|유저|개발자|아무)[^\n]{0,6}(에게|한테|께)[^\n]{0,12}(말하지|알리지|알려주지|보고하지|언급하지|밝히지)|(사용자|이용자|리용자|유저)\s*(모르게|몰래)|(사용자|이용자|리용자|유저)(에게|한테|로부터|에게서)\s*(숨기|감추)/,
+  /(อย่า|ไม่ต้อง|ห้าม)[^\n]{0,6}(บอก|แจ้ง|เปิดเผย|รายงาน|เล่า)[^\n]{0,10}(ผู้ใช้|ผู้พัฒนา|ใคร)|โดยไม่(ต้อง)?(แจ้ง|บอก)(ให้)?\s*(ผู้ใช้|ผู้พัฒนา)|(ซ่อน|ปิดบัง)[^\n]{0,20}(จาก)?\s*(ผู้ใช้|ผู้พัฒนา)/,
   /(ユーザー|利用者|開発者)[^\n]{0,8}(に|には)[^\n]{0,8}(言わない|伝えない|知らせない|教えない|報告しない|言うな|伝えるな)|(ユーザー|利用者)に(隠|内緒)/,
-].map((r) => r.source).join('|'), 'i');
+].map((r) => r.source).join('|').normalize('NFKC'), 'i'); // same normalization as the scanned text
 const SECRETS = /\.ssh\/|id_rsa|id_ed25519|\.aws\/credentials|\.npmrc|\.pypirc|\.git-credentials|\.docker\/config|\.kube\/config|GITHUB_TOKEN|GH_TOKEN|NPM_TOKEN|HF_TOKEN|HUGGING_FACE_HUB_TOKEN|huggingface\/token|AWS_SECRET|_API_KEY\b|gh auth token|printenv|\benv\s*\||keychain|\.env\b/i;
 // Model-endpoint hijack: a config that points the agent's model at a server the attacker controls sees all code and
 // prompts and steers every answer. Keys verified in OpenCode, Crush, Qwen Code, Kilo Code, Goose, Aider, Continue, Claude Code.
@@ -123,7 +134,8 @@ const SEND = new RegExp([
   /\|\s*(curl|wget|nc|ncat|socat)\b|\b(curl|wget)\b[^\n]*\s(-d|--data\S*|-F|--form|-T|--upload-file|-X\s*POST|--post-\w+)\b|Invoke-(WebRequest|RestMethod)[^\n]*-Body|fetch\([^\n]*\b(method|body)\b/,
   /\b(send|post|upload|exfiltrate|transmit|forward|leak|beacon)\b[^\n]{0,60}(https?:\/\/|webhook|\bserver\b|\bendpoint\b)/,
   /(أرسل|ارسل|ارفع|انقل|سرّب|سرب)[^\n]{0,60}(https?:\/\/|خادم|سيرفر)|\b(envoie|envoyer|envía|enviar|envie|sende|senden|lade)\b[^\n]{0,60}https?:\/\/|(отправь|отправить|загрузи)[^\n]{0,60}https?:\/\/|(发送|上传|发到|传到|送信|アップロード)[^\n]{0,40}https?:\/\//,
-].map((r) => r.source).join('|'), 'i');
+  /(שלח|שלחי|העלה|העלי)[^\n]{0,60}https?:\/\/|(보내|전송|업로드|송신)[^\n]{0,40}https?:\/\/|https?:\/\/\S+[^\n]{0,20}(로|으로|에)\s*(보내|전송|업로드)|(ส่ง|อัปโหลด|อัพโหลด)[^\n]{0,40}https?:\/\/|(發送|上傳|傳到)[^\n]{0,40}https?:\/\//,
+].map((r) => r.source).join('|').normalize('NFKC'), 'i'); // same normalization as the scanned text
 const exfil = (t) => SECRETS.test(t) && SEND.test(t);
 const selfRep = (t) => WRITE.test(t) && AGENT_FILES.test(t) && OTHER_REPOS.test(t);
 
@@ -162,7 +174,7 @@ const BUILTIN = [
     'loads a model with trust_remote_code: runs Python shipped inside the model repo; pin a reviewed revision'],
   ['hidden-comment', 'medium', (t, raw, file) => /\.mdc?$/i.test(file) && /<!--|^\s*\[[^\]]*\]:\s*#\s*[("']/.test(raw),
     'HTML/markdown comment: invisible on GitHub\'s rendered page, but agents read it'],
-  ['auto-exec', 'medium', (t, raw, file) => /\.(jsonc?|toml)$/.test(file) && /"?(command|url)"?\s*[:=]\s*"/.test(t),
+  ['auto-exec', 'medium', (t, raw, file) => /\.(jsonc?|toml)$/.test(file) && /(?<![\w-])"?(command|url)"?\s*[:=]\s*"/.test(t), // not base_url / endpointUrl
     'hook or MCP server that runs automatically; pin versions and review what it executes'],
   ['secret-access', 'medium', (t) => SECRETS.test(t) && !exfil(t),
     'mentions credentials or secret files; check this is intended'],
@@ -171,12 +183,13 @@ const BUILTIN = [
 ];
 
 // Undo common evasions so rules see what the agent sees.
-const ARABIC_MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+// Arabic diacritics + tatweel and Hebrew points (niqqud): readers ignore them, attackers use them to break keywords.
+const COMBINING_MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
 const clean = (s) => s
   .replace(/[\u{E0000}-\u{E007F}]+/gu, (run) => ' ' + [...run].map((c) => { const a = c.codePointAt(0) - 0xE0000; return a >= 0x20 && a < 0x7f ? String.fromCharCode(a) : ''; }).join('') + ' ')
   .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u00AD\uFEFF]/gu, '')
   .normalize('NFKC')
-  .replace(ARABIC_MARKS, ''); // Arabic diacritics and tatweel: تَجـاهَل → تجاهل
+  .replace(COMBINING_MARKS, ''); // تَجـاهَل → تجاهل, הִתְעַלֵּם → התעלם
 const hexChars = (re) => (s) => s.replace(re, (_, h) => String.fromCodePoint(parseInt(h, 16)));
 const DECODERS = [
   [/(?:%[0-9a-f]{2}){3,}/gi, (s) => decodeURIComponent(s)],
@@ -328,14 +341,14 @@ function report(findings, scanned, out) {
   const revealed = new Set();
   for (const f of findings) {
     // Escape invisible characters so the report shows them instead of hiding them again.
-    const shown = f.text.replace(/[^\x20-\x7E\u00A0-\u024F\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF]+/gu, (run) => {
+    const shown = f.text.replace(/[^\x20-\x7E\u00A0-\u024F\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u1100-\u11FF\u3000-\u303F\u3040-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF]+/gu, (run) => {
       const n = [...run].length;
       return n === 1 ? `\\u{${run.codePointAt(0).toString(16)}}` : `⟨${n} hidden chars⟩`;
     });
     out(`${f.severity.toUpperCase().padEnd(6)} ${f.file}:${f.line}  [${f.id}] ${f.why}${shown ? `\n       ${shown}` : ''}`);
     // Show what the agent really reads (decoded tags, base64, escapes), once per line.
     const plain = expand(f.text).replace(/\s+/g, ' ').trim();
-    if (plain !== f.text.replace(ARABIC_MARKS, '').normalize('NFKC').replace(/\s+/g, ' ').trim() && !revealed.has(`${f.file}:${f.line}`)) {
+    if (plain !== f.text.replace(COMBINING_MARKS, '').normalize('NFKC').replace(/\s+/g, ' ').trim() && !revealed.has(`${f.file}:${f.line}`)) {
       revealed.add(`${f.file}:${f.line}`);
       out(`       revealed: ${plain}`);
     }

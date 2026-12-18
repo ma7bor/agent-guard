@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (languages + GIFs)
+- Hebrew (with niqqud stripping), Korean (South and North Korean spellings/vocabulary, e.g. 리용자, 지령), Thai, Traditional Chinese, and more Russian phrasings: now 12 languages for override, concealment, self-replication and exfiltration.
+- Six README GIFs recorded from real runs (`node demo/gifs.js`, maintainer tool: Playwright + ffmpeg).
+
+### Fixed
+- Rule patterns get the same NFKC normalization as scanned text (Thai ำ was split by NFKC and stopped matching).
+- Report shows Hebrew, Korean, Thai and CJK text instead of "hidden chars".
+- `auto-exec` no longer matches `base_url` / `endpointUrl` keys.
+
 ### Added (Hugging Face)
 - Hugging Face tiny-agents: `agent.json` (model, `endpointUrl`, MCP servers) and its `PROMPT.md`.
 - `HF_ENDPOINT` and `endpointUrl` are checked by the model-endpoint rule; `*.hf.space` is medium (anyone can host), official HF endpoints are allowed.

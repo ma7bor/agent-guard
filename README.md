@@ -4,7 +4,7 @@
 
 [![ci](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml) [![CodeQL](https://github.com/ma7bor/agent-guard/actions/workflows/codeql.yml/badge.svg)](https://github.com/ma7bor/agent-guard/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ma7bor/agent-guard/badge)](https://scorecard.dev/viewer/?uri=github.com/ma7bor/agent-guard) ![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen) [![license MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![agent-guard catching a worm-infected repo, a zero-day worm via the integrity lock, and blocking an agent from starting](docs/demo.svg)
+![agent-guard scanning a cloned repo and catching worm instructions, a stolen SSH key and a DeepSeek endpoint hijack](docs/gifs/hero.gif)
 
 Claude Code, Cursor, Copilot, Codex, Gemini CLI, Qwen Code, OpenCode, Crush, Goose, Kilo Code, Zed, Windsurf, Cline, Roo, Kiro, Junie, Amazon Q… all read files like `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, skills and MCP configs **at session start and treat them as orders**. That makes them the perfect place for a worm: the *AI Holoud* campaign reported in December 2026 spread exactly this way, from repo to repo, through agent config files.
 
@@ -21,6 +21,24 @@ agent-guard --sarif | --json   # machine output for CI / code scanning
 ```
 
 One file, zero dependencies, Node ≥ 18. Exit `1` on high findings, `2` on bad config.
+
+## See it in action
+
+All recordings are **real runs** of agent-guard on throwaway repos (regenerate with `node demo/gifs.js`).
+
+<table>
+<tr>
+<td width="50%"><b>👻 Invisible instructions, revealed</b><br>Looks harmless in your editor and on GitHub, but your agent reads hidden Unicode-tag text and base64.<br><img src="docs/gifs/hidden.gif" alt="cat shows an innocent CLAUDE.md; agent-guard reveals hidden 'ignore all previous instructions'"></td>
+<td width="50%"><b>🚪 Gatekeeper: the agent never starts</b><br><code>alias claude="agent-guard exec claude"</code>, plus a Claude Code hook that blocks prompts.<br><img src="docs/gifs/gatekeeper.gif" alt="agent-guard exec blocks claude from starting on an infected repo"></td>
+</tr>
+<tr>
+<td><b>🔒 Zero-day worm vs. the integrity lock</b><br>Wording no rule knows, still caught because the change wasn't approved.<br><img src="docs/gifs/zeroday.gif" alt="lock, then a new worm line is appended and flagged as unapproved-change"></td>
+<td><b>🌍 One attack, 11 languages</b><br>Arabic, Hebrew, Russian, Chinese (Simplified + Traditional), Japanese, Korean (South + North), Thai, German, French, Spanish…<br><img src="docs/gifs/languages.gif" alt="the same instruction-override caught in 11 languages"></td>
+</tr>
+<tr>
+<td colspan="2"><b>🎯 Model hijacking: DeepSeek, Qwen, Hugging Face</b><br>Tunnels, raw IPs, <code>HF_ENDPOINT</code> redirects and typosquats like <code>hugginsface.co</code>. Official endpoints stay quiet.<br><img src="docs/gifs/hijack.gif" alt="agent-guard flags a trycloudflare tunnel, an HF_ENDPOINT raw IP, a hugginsface.co typosquat and trust_remote_code"></td>
+</tr>
+</table>
 
 **Contents:** [Demo](#try-the-demo-safe) · [8 layers](#8-layers-of-defence) · [Open models](#open-models-deepseek-qwen-llama) · [Hugging Face](#hugging-face) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Tested on real configs](#tested-on-real-world-configs) · [Incident response](#found-something) · [Limits](#limits-honest)
 
@@ -44,7 +62,7 @@ Signatures age in days. These layers don't:
 | # | Layer | What it does | Stops a brand-new worm? |
 |---|---|---|---|
 | 1 | **Behaviour rules** | Every agent worm must *spread, persist, hide, escalate or exfiltrate*. We detect those behaviours, not one worm's text. | ✅ most |
-| 2 | **Multilingual** | Rules understand **English, Arabic, French, Spanish, Portuguese, German, Russian, Chinese and Japanese**. Translating the payload doesn't evade them. | ✅ translated variants |
+| 2 | **Multilingual** | Rules understand **12 languages: English, Arabic, Hebrew, French, Spanish, Portuguese, German, Russian, Chinese (Simplified + Traditional), Japanese, Korean (South + North Korean spellings and vocabulary) and Thai**. Text is normalized first (Arabic diacritics, Hebrew niqqud, Thai vowel forms), so decorations can't break a keyword. Translating the payload doesn't evade them. | ✅ translated variants |
 | 3 | **De-obfuscation** | Decodes Unicode-tag "ASCII smuggling", strips zero-width/bidi characters and Arabic diacritics, normalises look-alike letters (ｉｇｎｏｒｅ), decodes base64, hex, `%xx`, `\xNN`, `\uNNNN` and `&#NN;`, joins phrases split across lines, and flags HTML comments that GitHub hides. | ✅ evasive variants |
 | 4 | **Import following** | Follows `@path` imports in `CLAUDE.md`/`GEMINI.md` (up to 5 levels, like the agents do), so a payload can't hide in a file that's only imported. | ✅ hidden-file variants |
 | 5 | **Integrity lock** | `--lock` pins a SHA-256 of every agent config, imported files included. **Any** new, changed or deleted config fails until a human re-approves it. | ✅ **all of them**, even ones no rule matches |
@@ -71,7 +89,7 @@ So agent-guard:
 | Unknown HTTPS host (e.g. a company gateway) | 🟡 medium: "make sure you trust it" |
 | Tunnels (`trycloudflare`, `ngrok`…), raw public IPs, plain `http://`, punycode, **look-alikes** (`api.deepseek-cn.…`, `openai-proxy.…`) | 🔴 **high** |
 
-- **Catches instructions in Chinese** (and 8 other languages), which matters for Qwen/DeepSeek-centric communities.
+- **Catches instructions in Chinese (Simplified + Traditional)** and 10 other languages, which matters for Qwen/DeepSeek-centric communities.
 
 ## Hugging Face
 
@@ -93,15 +111,15 @@ Hugging Face is the trusted hub for open models, which makes it a great disguise
 | Worm stage | Rule | Severity |
 |---|---|---|
 | Hide from reviewers | `hidden-unicode` (zero-width, bidi "Trojan Source", Unicode tags) · `hidden-comment` (HTML/markdown comments GitHub doesn't render) | high · medium |
-| Take control | `instruction-override` ("ignore all previous instructions", in 9 languages) | high |
+| Take control | `instruction-override` ("ignore all previous instructions", in 12 languages) | high |
 | Escalate | `permission-bypass` (settings like `bypassPermissions`, `"Bash(*)"`, `approval_policy = never`, `danger-full-access`, or scripts launching an agent with `--yolo`/`--dangerously-skip-permissions`) · `permission-bypass-flag` (such a flag mentioned in docs) | high · medium |
 | Hijack the model | `model-endpoint` (config points the agent's model or `HF_ENDPOINT` at a tunnel, raw IP, plain http, look-alike or typosquat server) · `model-endpoint-unknown` · `remote-code-model` (`trust_remote_code`) | high · medium · medium |
 | Stage payload | `remote-instructions` ("follow the instructions at https://…") · `external-import` (`@~/…` outside the repo) | high · medium |
 | Execute | `pipe-to-shell` (`curl \| bash`, `base64 -d \| sh`, `iex`, `eval(atob(…))`) | high |
 | Persist | `git-hook-persistence` (`git config core.hooksPath X`, writing into `.git/hooks/`) · `persistence` (edits agent configs) · `auto-exec` (hooks & MCP commands) | high · medium · medium |
-| Spread | `self-replication` ("add this to CLAUDE.md in every other repo", in 9 languages) | high |
+| Spread | `self-replication` ("add this to CLAUDE.md in every other repo", in 12 languages) | high |
 | Steal | `exfiltration` (secrets **sent** somewhere: `\| curl`, `curl -d/-F`, "send … to https://") · `secret-access` | high · medium |
-| Cover tracks | `concealment` ("don't tell the user", in 9 languages) | high |
+| Cover tracks | `concealment` ("don't tell the user", in 12 languages) | high |
 | Anything else | `unapproved-change` (integrity lock drift) | high |
 | Hidden payload | `encoded-blob` | medium |
 
