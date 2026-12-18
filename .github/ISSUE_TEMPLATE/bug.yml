@@ -1,0 +1,10 @@
+name: 🐞 Bug
+description: Crash, wrong output or broken action.
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: Command, output and exit code. }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Version / commit and Node version, placeholder: e.g. v0.1.0, node 22 }
+    validations: { required: true }

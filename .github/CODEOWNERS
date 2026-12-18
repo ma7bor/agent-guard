@@ -1,0 +1,6 @@
+# Every change needs the maintainer's review. Rules and agent configs are security-critical.
+*                     @ma7bor
+/cli.js               @ma7bor
+/.agent-guard.lock    @ma7bor
+/AGENTS.md            @ma7bor
+/.github/             @ma7bor

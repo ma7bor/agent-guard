@@ -1,0 +1,16 @@
+name: 🛡️ New detection (public technique)
+description: Propose a rule for a technique that is already public. For live samples, use the private report instead.
+labels: [rule]
+body:
+  - type: dropdown
+    attributes:
+      label: Kill-chain stage
+      options: [Hide, Take control, Escalate, Stage payload, Execute, Persist, Spread, Steal, Cover tracks, Other]
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Defanged example, description: Replace real domains with example.invalid. No real secrets., render: markdown }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Legitimate text it must NOT match, description: Helps us keep false positives low. }
+  - type: input
+    attributes: { label: Public reference, placeholder: link to advisory / write-up }

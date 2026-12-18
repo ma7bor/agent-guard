@@ -112,7 +112,7 @@ function scan(root, { ignoreLock = false } = {}) {
 
   for (const file of files) {
     const buf = fs.readFileSync(path.join(root, file));
-    hashes[file] = sha256(buf);
+    hashes[file] = sha256(Buffer.from(buf.toString("latin1").replace(/\r\n/g, "\n"), "latin1")); // CRLF-agnostic: git autocrlf on Windows must not look like tampering
     const raws = buf.toString('utf8').split(/\r?\n/);
     const texts = raws.map(expand);
     const hit = texts.map((t, i) => new Set(rules.filter((r) => r[2](t, raws[i], file)).map((r) => r[0])));
