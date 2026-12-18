@@ -183,11 +183,20 @@ if (require.main === module) {
   else if (has('--json')) console.log(JSON.stringify(findings, null, 2));
   else if (!findings.length) console.log(`agent-guard: ${Object.keys(hashes).length} agent config file(s) scanned, nothing suspicious.`);
   else {
+    const revealedLines = new Set();
     for (const f of findings) {
       // Escape invisible characters so the report shows them instead of hiding them again.
-      const shown = f.text.replace(/[^\x20-\x7E\u00A0-\u024F\u0600-\u06FF]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+      const shown = f.text.replace(/[^\x20-\x7E\u00A0-\u024F\u0600-\u06FF]+/gu, (run) => {
+        const n = [...run].length;
+        return n === 1 ? `\\u{${run.codePointAt(0).toString(16)}}` : `⟨${n} hidden chars⟩`;
+      });
       console.log(`${f.severity.toUpperCase().padEnd(6)} ${f.file}:${f.line}  [${f.id}] ${f.why}${shown ? `\n       ${shown}` : ''}`);
-      if (f.id === 'hidden-unicode') console.log(`       revealed: ${expand(f.text).trim()}`);
+      // Show what the agent really reads (decoded tags/base64), once per line.
+      const revealed = expand(f.text).replace(/[A-Za-z0-9+/]{40,}={0,2}/g, '').replace(/\s+/g, ' ').trim();
+      if (revealed !== f.text.replace(/\s+/g, ' ').trim() && !revealedLines.has(`${f.file}:${f.line}`)) {
+        revealedLines.add(`${f.file}:${f.line}`);
+        console.log(`       revealed: ${revealed}`);
+      }
     }
     console.log(`\nagent-guard: ${findings.length} finding(s), ${high} high.`);
   }

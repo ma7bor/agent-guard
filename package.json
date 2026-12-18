@@ -5,8 +5,9 @@
   "bin": { "agent-guard": "cli.js" },
   "main": "cli.js",
   "files": ["cli.js"],
-  "scripts": { "test": "node --test" },
+  "scripts": { "test": "node --test", "demo": "node demo/demo.js" },
   "keywords": ["ai", "security", "prompt-injection", "claude-code", "cursor", "copilot", "agents", "worm", "scanner"],
   "engines": { "node": ">=18" },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": "github:ma7bor/agent-guard"
 }
