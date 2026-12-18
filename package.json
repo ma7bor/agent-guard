@@ -2,12 +2,40 @@
   "name": "agent-guard",
   "version": "0.1.0",
   "description": "Scan CLAUDE.md, AGENTS.md, .cursorrules, skills and MCP configs for injected, hidden or self-spreading instructions (AI agent worms).",
-  "bin": { "agent-guard": "cli.js" },
+  "bin": {
+    "agent-guard": "cli.js"
+  },
   "main": "cli.js",
-  "files": ["cli.js"],
-  "scripts": { "test": "node --test", "demo": "node demo/demo.js" },
-  "keywords": ["ai", "security", "prompt-injection", "claude-code", "cursor", "copilot", "agents", "worm", "scanner"],
-  "engines": { "node": ">=18" },
+  "files": [
+    "cli.js",
+    "action.yml"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo/demo.js"
+  },
+  "keywords": [
+    "ai",
+    "security",
+    "prompt-injection",
+    "claude-code",
+    "cursor",
+    "copilot",
+    "agents",
+    "worm",
+    "scanner"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "license": "MIT",
-  "repository": "github:ma7bor/agent-guard"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ma7bor/agent-guard.git"
+  },
+  "author": "ma7bor (https://github.com/ma7bor)",
+  "homepage": "https://github.com/ma7bor/agent-guard#readme",
+  "bugs": {
+    "url": "https://github.com/ma7bor/agent-guard/issues"
+  }
 }

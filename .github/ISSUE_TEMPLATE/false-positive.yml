@@ -1,0 +1,14 @@
+name: 🟡 False positive
+description: agent-guard flagged something legitimate.
+labels: [false-positive]
+body:
+  - type: input
+    attributes: { label: Rule id, placeholder: e.g. concealment }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: The flagged line(s), description: Paste the exact text. Remove anything private., render: markdown }
+    validations: { required: true }
+  - type: input
+    attributes: { label: File, placeholder: e.g. AGENTS.md }
+  - type: textarea
+    attributes: { label: Why it is legitimate }

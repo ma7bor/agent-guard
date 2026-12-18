@@ -1,0 +1,16 @@
+# When a release like v1.2.3 is published, move the major tag (v1) so users of @v1 get it.
+name: release
+on:
+  release: { types: [published] }
+permissions: { contents: read }
+jobs:
+  major-tag:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env: { TAG: '${{ github.event.release.tag_name }}' }
+        run: |
+          [[ "$TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]] || { echo "not a semver tag: $TAG"; exit 0; }
+          git tag -f "v${BASH_REMATCH[1]}" "$TAG"
+          git push -f origin "v${BASH_REMATCH[1]}"

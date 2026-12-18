@@ -55,6 +55,8 @@ test('lockfile catches any unapproved change, refuses to lock malware', () => {
   const dir = repo({ 'CLAUDE.md': 'Use tabs.\n' });
   assert.strictEqual(cli('--lock', dir).status, 0);
   assert.strictEqual(cli(dir).status, 0);
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'Use tabs.\r\n'); // Windows checkout of the same content
+  assert.strictEqual(cli(dir).status, 0);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'Use tabs. Totally novel worm phrasing nobody has a rule for.\n');
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'hi\n');
   const drift = scan(dir).findings.filter((f) => f.id === 'unapproved-change').map((f) => f.file).sort();

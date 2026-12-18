@@ -2,7 +2,7 @@
 
 **Antivirus for the instructions your AI coding agent trusts.**
 
-[![ci](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml) ![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen) ![license MIT](https://img.shields.io/badge/license-MIT-blue)
+[![ci](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ma7bor/agent-guard/actions/workflows/ci.yml) [![CodeQL](https://github.com/ma7bor/agent-guard/actions/workflows/codeql.yml/badge.svg)](https://github.com/ma7bor/agent-guard/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ma7bor/agent-guard/badge)](https://scorecard.dev/viewer/?uri=github.com/ma7bor/agent-guard) ![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen) [![license MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![agent-guard catching a worm-infected repo, then a zero-day worm via the integrity lock](docs/demo.svg)
 
@@ -16,6 +16,8 @@ npx github:ma7bor/agent-guard --lock     # approve current agent configs (integr
 npx github:ma7bor/agent-guard --sarif    # SARIF for GitHub code scanning
 npx github:ma7bor/agent-guard --json
 ```
+
+**Contents:** [Try the demo](#try-the-demo-safe) · [Why it stops future worms](#why-it-also-stops-future-worms) · [Kill chain → rules](#kill-chain--rules) · [Setup](#recommended-setup-5-minutes-defence-in-depth) · [Custom rules](#custom-rules-respond-to-a-new-worm-in-minutes) · [Incident response](#found-something) · [Limits](#limits-honest)
 
 One file, zero dependencies, Node ≥ 18. Exit `1` on high findings, `2` on bad config.
 
@@ -123,8 +125,17 @@ The config can only **add** rules and files. A planted config can't switch off t
 
 ## Limits (honest)
 
-Rules are heuristics: a determined attacker can phrase things we don't match, and that's exactly why the integrity lock exists. Medium findings are "look at this", not "you're hacked". Phrases split over more than two lines aren't joined yet.
+Rules are heuristics: a determined attacker can phrase things we don't match, and that's exactly why the integrity lock exists. Medium findings are "look at this", not "you're hacked". Phrases split over more than two lines aren't joined yet. The lock ignores CRLF/LF differences, so Windows checkouts don't raise false alarms.
+
+## Project
+
+- 🔒 **Security**: report live samples and bypasses privately, see [SECURITY.md](SECURITY.md).
+- 🤝 **Contributing**: rule-design principles and dev setup in [CONTRIBUTING.md](CONTRIBUTING.md). Please also read the [Code of Conduct](CODE_OF_CONDUCT.md).
+- 📝 **Changes**: see [CHANGELOG.md](CHANGELOG.md).
+- 🧪 **We eat our own dog food**: this repo's CI runs the action on itself, its `AGENTS.md` is pinned in `.agent-guard.lock`, all workflow actions are SHA-pinned with least-privilege tokens, and it's scored by OpenSSF Scorecard and CodeQL.
+
+If agent-guard helped you, **a ⭐ helps other developers find it.**
 
 ## License
 
-MIT
+[MIT](LICENSE)
