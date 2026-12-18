@@ -28,7 +28,10 @@ Design principles, in order:
 
 1. **Detect behaviour, not a specific worm.** "Writes to agent configs of other repos" outlives any one campaign's wording. IOC-style strings belong in a user's `.agent-guard.json`, not in core.
 2. **`high` must be rare on legitimate files.** `high` fails CI. If a pattern can plausibly appear in a normal `CLAUDE.md`, make it `medium` or tighten it.
-3. **Every rule ships with two tests**: one that catches the attack, and one legitimate sentence it must *not* flag (see the "clean config" test in `test.js`).
+3. **Mind the file kind.** Code files in agent folders only get `CODE_RULES`; agent state files only get `STATE_RULES`. A new natural-language rule must not fire on code.
+4. **Think multilingual.** If the attack is a phrase, add the main translations (see `OVERRIDE` / `CONCEAL`) and a legit sentence per language in the `LEGIT` test list.
+5. **Validate on real configs** before opening a PR: `agent-guard --home` on your machine and a few public repos with many agent files. Zero new high findings is the bar.
+6. **Every rule ships with two tests**: one that catches the attack, and one legitimate sentence it must *not* flag (see the "clean config" test in `test.js`).
 
 ## Pull requests
 
