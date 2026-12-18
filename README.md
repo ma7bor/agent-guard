@@ -90,7 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ma7bor/agent-guard@v0
+      - uses: ma7bor/agent-guard@main
         with: { sarif-file: agent-guard.sarif }
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
